@@ -2,7 +2,9 @@
 
 A browser-based prototype for triaging payment support tickets. It suggests a queue, flags urgent messages and lets reviewers correct assignments before exporting a CSV.
 
-## How to try it
+**[Try the live demo](https://harshithkdas19.github.io/SignalDesk/)**
+
+## Run locally
 
 With Git and Python 3 installed, run the following commands.
 
