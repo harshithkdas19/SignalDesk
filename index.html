@@ -1,0 +1,48 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>SignalDesk | Payment feedback</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6f9;font:16px/1.45 system-ui;color:#172139}header{background:#16223d;color:white}nav,main{max-width:1150px;margin:auto;padding:20px 5%}nav,.row,article{display:flex;align-items:center;justify-content:space-between;gap:12px}nav b{font-size:21px;letter-spacing:-.7px}nav i{color:#71e5c2;margin-right:9px}small,summary,select,button{font:600 14px system-ui}h1{letter-spacing:-1.5px;font-size:clamp(28px,4vw,40px);margin:18px 0 2px}p{margin:4px 0 19px;color:#506079}section,details{background:white;border:1px solid #dfe3ec;border-radius:14px;padding:21px;margin:18px 0}button,select{border:1px solid #ccd4e1;color:inherit;border-radius:8px;background:white;padding:10px;cursor:pointer}button:hover,select:hover{background:#ecf1ff}button.primary{background:#374dcc;color:white;padding:11px 20px}textarea{border:1px solid #cbd3e2;border-radius:8px;width:100%;padding:12px;font:inherit;margin:10px 0;resize:vertical}summary{cursor:pointer;color:#3046b5}article{padding:17px 0;border-top:1px solid #e5e9ef}article div{flex:1}article small{display:block;margin-top:5px;color:#64728a;font-weight:500}em{color:#a03622;font:bold 14px system-ui}h2{margin:0;font-size:20px}#bars{display:flex;gap:4px;height:9px;margin:16px 0;border-radius:6px;overflow:hidden}#legend{display:flex;flex-wrap:wrap;gap:15px;font-size:14px}#legend b{margin-right:5px}#legend i{display:inline-block;height:10px;width:10px;border-radius:50%;margin-right:6px}.row{flex-wrap:wrap}#results{margin-top:15px}details p{margin:12px 0 0}#stats{color:#435575}button:disabled{opacity:.5} @media(max-width:600px){article{display:block}article select{margin-top:9px}section{padding:15px}nav small{font-size:12px}}
+</style>
+<header><nav><b><i>◩</i>SignalDesk</b><small>Payments · Sandbox</small></nav></header>
+<main><h1>Feedback triage</h1><p>Route payment issues to the right team and review uncertain suggestions.</p>
+<section><div class="row"><label for="input"><b>Incoming tickets</b></label><button id="reset">Load 20 examples</button></div>
+<textarea id="input" rows="3" maxlength="30000" placeholder="Paste one message per line"></textarea>
+<div class="row"><small>Runs locally. Use fictional data only.</small><button class="primary" id="go">Analyze tickets →</button></div><div role="status" id="message"></div></section>
+<section><div class="row"><h2>Routing overview</h2><small id="stats"></small></div><div id="bars"></div><div id="legend"></div></section>
+<details><summary id="score"></summary><p>A multinomial Naive Bayes classifier learns from 20 short training examples. A separate set of 20 synthetic tickets tests the top suggestion. Unclear matches go to review and count as misses. This small English-language test does not estimate live performance. Urgent terms trigger a separate review flag. No actions are taken on accounts.</p><div id="miss"></div></details>
+<section><div class="row"><h2>Review queue</h2><select id="filter" aria-label="Filter tickets"></select><button id="download">Export CSV ↓</button></div><div id="results"></div></section></main>
+<script>
+const labels=['Payments','Refunds','Account access','Security','Needs review'], colors=['#485bbb','#14846b','#9362be','#c64b36','#738194'];
+const train=['payment failed upi transfer|bank debited money merchant pending|qr scan payment declined|transfer stuck transaction pending|sent money twice paid duplicate',
+'refund delayed order cancelled|refund missing after cancellation|return money reversal status|refund credit pending|cancelled booking refund not received',
+'login otp missing|cannot sign in account locked|forgot password reset pin|verification code not arriving|unable login new phone',
+'fraud suspicious activity|unknown charge unauthorized debit|stolen phone block account|scam fake link|unrecognized transaction hacked'];
+const test=['UPI payment stuck since morning|Paid twice at checkout|QR scan failed again|Merchant has not received money|Transfer shows pending',
+'Where is my refund|Cancelled order yesterday still waiting|Need a refund status update|Return credit delayed|Reversal for my train ticket',
+'OTP never arrived|I forgot my pin|Can’t sign in after changing phone|My account is locked|Please reset my password',
+'Someone stole my phone please block it|Unknown debit on card|I clicked a fake link|Report a suspicious transaction|I was tricked into sending funds'].flatMap((s,i)=>s.split('|').map(t=>[t,i]));
+const words=s=>s.toLowerCase().match(/[a-z]+/g)||[], vocab=new Set(),models=train.map(s=>{let c=new Map(),a=words(s);for(let w of a){c.set(w,(c.get(w)||0)+1);vocab.add(w)}return {c,n:a.length}});
+function classify(t){let a=words(t).filter(w=>vocab.has(w)),rank=models.map(({c,n},i)=>[i,a.reduce((s,w)=>s+Math.log(((c.get(w)||0)+1)/(n+vocab.size)),0)]).sort((x,y)=>y[1]-x[1]);let k=rank[0][1]-rank[1][1]<.42?4:rank[0][0];return {t,k,original:k,urgent:k===3||/fraud|stole|hack|trick|unauthori|scam|unknown debit/i.test(t),a:[...new Set(a)]}}
+const correct=test.filter(([t,i])=>classify(t).k===i).length;
+const $=id=>document.getElementById(id);
+$('score').textContent='Benchmark · '+correct+'/20 synthetic tickets matched their expected queue';
+for(let [t,i] of test)if(classify(t).k!==i){let p=document.createElement('p');p.textContent=t+' — expected '+labels[i]+', suggested '+labels[classify(t).k];$('miss').append(p)}
+let rows=[];
+['All tickets','Urgent',...labels].forEach((n,i)=>$('filter').add(new Option(n,i-2)));
+function draw(){
+let count=labels.map((_,i)=>rows.filter(r=>r.k===i).length);
+$('stats').textContent=rows.length+' tickets · '+rows.filter(r=>r.urgent).length+' urgent';
+$('bars').innerHTML=count.map((n,i)=>n?'<span style="background:'+colors[i]+';flex:'+n+'"></span>':'').join('');
+$('legend').innerHTML=labels.map((n,i)=>'<span><i style="background:'+colors[i]+'"></i><b>'+count[i]+'</b>'+n+'</span>').join('');
+let box=$('results');box.replaceChildren();let f=+$('filter').value;
+for(let r of rows){if(f===-1&&!r.urgent||f>=0&&r.k!==f)continue;
+let e=document.createElement('article');e.innerHTML='<div><em></em><span></span><small></small></div><select aria-label="Assign queue"></select>';e.querySelector('span').textContent=r.t;
+e.querySelector('em').textContent=r.urgent?'Urgent · ':'';
+e.querySelector('small').textContent=(r.k!==r.original?'Edited · ':'')+(r.a.length?'Matched terms · '+r.a.join(', '):'No known terms');
+let s=e.lastChild;labels.forEach((n,i)=>s.add(new Option(n,i)));s.value=r.k;s.onchange=()=>{r.k=+s.value;draw()};box.append(e)}
+if(!box.children.length)box.textContent='No matching tickets.'}
+function run(){let a=$('input').value.split(/\n/).map(t=>t.trim()).filter(Boolean);if(!a.length||a.length>200){$('message').textContent='Enter 1–200 tickets. Previous results are unchanged.';return}
+$('message').textContent='';rows=a.map(classify).sort((x,y)=>y.urgent-x.urgent);$('filter').value=-2;draw()}
+$('go').onclick=run;$('filter').onchange=draw;$('reset').onclick=()=>{$('input').value=test.map(x=>x[0]).join('\n');run()};
+$('download').onclick=()=>{let csv=['Ticket,Prediction,Assigned,Urgent',...rows.map(r=>[r.t,labels[r.original],labels[r.k],r.urgent?'Yes':'No'].map(v=>'"'+(/^[\s]*[=+@-]/.test(v)?"'":"")+v.replaceAll('"','""')+'"').join(','))].join('\r\n');let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='triage.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)};
+$('reset').click()
+</script></html>
